@@ -27,6 +27,14 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <!-- A client with no cached broker binder fires ACTION_REQUEST_BROKER here to get an immediate re-push. -->
+        <receiver
+            android:name=".BrokerRequestReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="jb.companion.action.REQUEST_BROKER" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".BrokerBootReceiver"
             android:directBootAware="true"

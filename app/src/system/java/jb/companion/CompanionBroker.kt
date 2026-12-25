@@ -11,19 +11,32 @@ import android.util.Log
 /**
  * JBCompanion's broker binder, and the code that hands it to client apps.
  *
- * A package that shares android.uid.system is hidden from a normal app's PackageManager, so a client can't find us,
- * bind us, or broadcast to us. The reverse direction works: we run in system_server with full package visibility, so
- * we push our binder into each client's exported provider — exactly how the Shizuku server hands its binder to client
- * apps. A client advertises itself with a content provider whose authority ends in [CLIENT_AUTHORITY_SUFFIX], guarded
- * by a permission only the system holds, so only we (and the client itself) can reach it.
+ * Delivery is push-only and companion-initiated, so a client never does a synchronous bind (the old
+ * "can't bind, JBCompanion hasn't started yet" race). We run in system_server with full package visibility and push
+ * our binder into each client's exported provider (authority ending [CLIENT_AUTHORITY_SUFFIX], guarded by a
+ * system-only permission so only we and the client can reach it); the client caches it and reads it locally. We push
+ * on boot and on client install/replace ([BrokerBootReceiver]) and when the app is opened ([MainActivity]) — none of
+ * which need the client to reach us.
  *
- * Every call is permission-checked by the caller's uid ([CompanionPermissions]); there is no bind-time gate, so the
- * uid check is the only gate.
+ * For a cold client that comes up with no cached binder (e.g. its process was reclaimed), [BrokerRequestReceiver]
+ * accepts an explicit [ACTION_REQUEST_BROKER] broadcast and re-pushes to that one package — the "ask once, then wait
+ * for the async push" path. (A shared-android.uid.system package can be awkward for a normal app to reach; the client
+ * must declare <queries> for jb.companion, and this on-demand path still needs on-device confirmation. The
+ * boot/install/open pushes do not depend on it.)
+ *
+ * Every API call is permission-checked by the caller's uid ([CompanionPermissions]); delivering the broker binder is
+ * itself harmless (it only exposes checkPermission/requestPermission/addUserService, all uid-gated), so the push needs
+ * no gate of its own.
  */
 object CompanionBroker : IJBCompanion.Stub() {
     private const val CLIENT_AUTHORITY_SUFFIX = ".jbcompanion"
     private const val SEND_BINDER = "sendBinder"
     private const val BINDER_KEY = "jbcompanion:binder"
+
+    /** A client fires this (explicit, setPackage("jb.companion")) to ask for an immediate (re-)push — see [BrokerRequestReceiver]. */
+    const val ACTION_REQUEST_BROKER = "jb.companion.action.REQUEST_BROKER"
+    /** Optional extra on [ACTION_REQUEST_BROKER]: the requester's own package, so we push only to it. */
+    const val EXTRA_PACKAGE = "jbcompanion:package"
 
     private lateinit var app: Context
 
@@ -34,7 +47,7 @@ object CompanionBroker : IJBCompanion.Stub() {
         pushToClients()
     }
 
-    /** Pushes the broker binder into every installed client's provider. */
+    /** Pushes the broker binder into every installed client's provider. Idempotent and cheap to repeat. */
     fun pushToClients() {
         if (!::app.isInitialized) return
         val pm = app.packageManager
@@ -44,17 +57,34 @@ object CompanionBroker : IJBCompanion.Stub() {
             Log.e(TAG, "couldn't list packages to push the broker to", e); return
         }
         for (info in packages) {
-            val authority = info.providers?.firstOrNull { it.authority?.endsWith(CLIENT_AUTHORITY_SUFFIX) == true }?.authority
-                ?: continue
-            try {
-                app.contentResolver.call(
-                    Uri.parse("content://$authority"), SEND_BINDER, null,
-                    Bundle().apply { putBinder(BINDER_KEY, this@CompanionBroker) }
-                )
-                Log.i(TAG, "pushed broker to $authority")
-            } catch (e: Throwable) {
-                Log.e(TAG, "couldn't push broker to $authority", e)
-            }
+            clientAuthorityOf(info.providers)?.let { pushTo(it) }
+        }
+    }
+
+    /** Pushes the broker binder to one package's client provider, if it advertises one. Used for an on-demand re-push. */
+    fun pushToPackage(packageName: String) {
+        if (!::app.isInitialized) return
+        val authority = try {
+            clientAuthorityOf(app.packageManager.getPackageInfo(packageName, PackageManager.GET_PROVIDERS).providers)
+        } catch (e: Throwable) {
+            Log.e(TAG, "couldn't resolve provider for $packageName", e); return
+        } ?: return
+        pushTo(authority)
+    }
+
+    private fun clientAuthorityOf(providers: Array<android.content.pm.ProviderInfo>?): String? =
+        providers?.firstOrNull { it.authority?.endsWith(CLIENT_AUTHORITY_SUFFIX) == true }?.authority
+
+    /** The one place the binder actually crosses to a client: a provider call the client caches. No bind, no race. */
+    private fun pushTo(authority: String) {
+        try {
+            app.contentResolver.call(
+                Uri.parse("content://$authority"), SEND_BINDER, null,
+                Bundle().apply { putBinder(BINDER_KEY, this@CompanionBroker) }
+            )
+            Log.i(TAG, "pushed broker to $authority")
+        } catch (e: Throwable) {
+            Log.e(TAG, "couldn't push broker to $authority", e)
         }
     }
 
