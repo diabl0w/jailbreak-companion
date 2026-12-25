@@ -192,4 +192,25 @@ class RPMS {
         m.isAccessible = true
         m.invoke(mSettings, userId, packageName, blockUninstall)
     }
+
+    /**
+     * Clears the package's "stopped" flag on the PackageSetting directly. A freshly sideloaded app is stopped, and a
+     * stopped app receives no broadcasts — not even BOOT_COMPLETED — until it's launched once. Clearing it from inside
+     * system_server (where we already hold the PackageSetting) lets BrokerBootReceiver fire on every boot with no
+     * manual launch. Best-effort: method shapes vary by Android version, so every step is guarded by the caller.
+     */
+    fun setStopped(packageName: String, stopped: Boolean, userId: Int = 0) {
+        val ps = getPackageLPr(packageName)
+        // Android 13+: PackageSetting.setStopped(boolean, int) returns the setting (fluent).
+        runCatching {
+            ps.javaClass.getMethod("setStopped", Boolean::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+                .invoke(ps, stopped, userId)
+            return
+        }
+        // Older shape: modifyUserState(userId).stopped = stopped
+        val userState = ps.javaClass.getMethod("modifyUserState", Int::class.javaPrimitiveType).invoke(ps, userId)!!
+        val field = findField(userState, "stopped", "mStopped")
+            ?: throw NoSuchFieldException("stopped flag not found on ${userState.javaClass.name}")
+        field.setBoolean(userState, stopped)
+    }
 }

@@ -27,6 +27,10 @@ class MainActivity : ComponentActivity() {
         useDecorCtx.setBoolean(window, false)
 
         super.onCreate(savedInstanceState)
+        // This UI runs inside system_server. Initialize CompanionPermissions (used by the Authorized-apps screen) and
+        // hand the broker to client apps now, since our shared-system-uid package can't be reached by a client itself.
+        CompanionPermissions.init(applicationContext)
+        CompanionBroker.register(applicationContext)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         setTitle(R.string.activity_title)
@@ -51,10 +55,20 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_settings) {
-            startActivity(Intent(this, SettingsActivity::class.java))
-            return true
+        // This activity runs inside system_server: an uncaught exception here crashes system_server and
+        // soft-reboots the device. Never let one escape a menu action.
+        return try {
+            when (item.itemId) {
+                R.id.action_settings -> startActivity(Intent(this, SettingsActivity::class.java))
+                else -> return super.onOptionsItemSelected(item)
+            }
+            true
+        } catch (e: Throwable) {
+            android.util.Log.e(TAG, "menu action ${item.itemId} failed", e)
+            runCatching {
+                android.widget.Toast.makeText(this, "Couldn't open that: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+            }
+            true
         }
-        return super.onOptionsItemSelected(item)
     }
 }

