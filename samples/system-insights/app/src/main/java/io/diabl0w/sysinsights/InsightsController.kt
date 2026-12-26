@@ -81,7 +81,7 @@ class InsightsController(private val app: Context) {
     }
 
     private fun addUserService() = handler.post {
-        val api = currentBroker() ?: return@handler post(Phase.ERROR, "broker gone")
+        val api = currentBroker() ?: return@post post(Phase.ERROR, "broker gone")
         post(Phase.CONNECTING, "loading the service into system_server…")
         runCatching {
             api.addUserService(connection, Bundle().apply {
