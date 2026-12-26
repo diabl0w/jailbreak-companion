@@ -16,4 +16,11 @@ abstract class BaseViewModel(application: Application) : AndroidViewModel(applic
         sb.appendLine(line)
         _output.postValue(sb.toString())
     }
+
+    /** Replaces the whole output with [text] (used when the content arrives as one blob from system_server). */
+    protected fun showOutput(text: String) {
+        sb.setLength(0)
+        sb.append(text)
+        _output.postValue(sb.toString())
+    }
 }
