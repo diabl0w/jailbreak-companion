@@ -1,6 +1,5 @@
 package jb.companion
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -15,22 +14,13 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        /***
-         * system_server process may not have properly initialized application
-         * contexts, making PhoneWindow.generateDecor -> ContextImpl.initializeTheme
-         * throw NPE due to null mResources, and crash system_server on app launch.
-         * we prevent this by forcing PhoneWindow to use existing context for decor.
-         */
-        val window = Activity::class.java.getMethod("getWindow").invoke(this)
-        val useDecorCtx = window.javaClass.getDeclaredField("mUseDecorContext")
-        useDecorCtx.isAccessible = true
-        useDecorCtx.setBoolean(window, false)
-
         super.onCreate(savedInstanceState)
-        // This UI runs inside system_server. Initialize CompanionPermissions (used by the Authorized-apps screen) and
-        // hand the broker to client apps now, since our shared-system-uid package can't be reached by a client itself.
-        CompanionPermissions.init(applicationContext)
-        CompanionBroker.register(applicationContext)
+        // This UI runs in the app's OWN process, never system_server (see AndroidManifest). The broker lives in
+        // system_server, so we don't touch it here; we poke its receiver (which runs there) to re-register and
+        // re-push its binder to client apps, the way opening JBCompanion always has.
+        runCatching {
+            sendBroadcast(Intent().setClassName(packageName, "$packageName.BrokerBootReceiver"))
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         setTitle(R.string.activity_title)
@@ -55,8 +45,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        // This activity runs inside system_server: an uncaught exception here crashes system_server and
-        // soft-reboots the device. Never let one escape a menu action.
         return try {
             when (item.itemId) {
                 R.id.action_settings -> startActivity(Intent(this, SettingsActivity::class.java))

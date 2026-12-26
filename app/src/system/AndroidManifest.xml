@@ -2,22 +2,33 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     android:sharedUserId="android.uid.system">
 
-    <!-- process="system" runs this app inside system_server, enabling direct PMS reflection -->
-    <application android:process="system">
+    <!--
+      This app is signed with the platform cert and shares android.uid.system, so a component
+      marked android:process="system" is hosted inside the persistent system_server process (where
+      direct PMS reflection works). That MUST be limited to non-UI components: an Activity launched
+      or relaunched in system_server has no per-activity Resources and NPEs in performLaunchActivity,
+      killing system_server. So the <application> has NO process override — UI runs in this app's own
+      process — and only the broker service and the broker receivers opt into "system".
+    -->
+    <application>
         <activity
             android:name=".MainActivity"
-            android:launchMode="singleTask" />
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection" />
         <activity
             android:name=".SettingsActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection" />
         <!-- Apps bind this to run their own service as the system user; the user allows each app. See JBCompanionService and CompanionPermissions. -->
         <service
             android:name=".JBCompanionService"
+            android:process="system"
             android:exported="true" />
         <activity
             android:name=".PermissionActivity"
             android:exported="false"
             android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:theme="@android:style/Theme.DeviceDefault.Dialog.Alert" />
         <receiver
             android:name=".DmcBootReceiver"
@@ -27,9 +38,10 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-        <!-- A client with no cached broker binder fires ACTION_REQUEST_BROKER here to get an immediate re-push. -->
+        <!-- A client with no cached broker binder fires ACTION_REQUEST_BROKER here to get an immediate re-push. Runs in system_server. -->
         <receiver
             android:name=".BrokerRequestReceiver"
+            android:process="system"
             android:exported="true">
             <intent-filter>
                 <action android:name="jb.companion.action.REQUEST_BROKER" />
@@ -37,6 +49,7 @@
         </receiver>
         <receiver
             android:name=".BrokerBootReceiver"
+            android:process="system"
             android:directBootAware="true"
             android:exported="false">
             <intent-filter>

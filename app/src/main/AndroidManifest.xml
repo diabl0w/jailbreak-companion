@@ -10,9 +10,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.JBCompanion"
-        android:appComponentFactory=".EvilFactory"
-        tools:replace="android:appComponentFactory">
+        android:theme="@style/Theme.JBCompanion">
         <activity
             android:name=".MainActivity"
             android:exported="true"
