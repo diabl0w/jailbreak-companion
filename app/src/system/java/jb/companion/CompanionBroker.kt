@@ -1,6 +1,5 @@
 package jb.companion
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -105,11 +104,11 @@ object CompanionBroker : IJBCompanion.Stub() {
         val uid = Binder.getCallingUid()
         if (!CompanionPermissions.isGranted(uid))
             throw SecurityException("caller is not allowed to run a user service")
-        val component = componentOf(args)
         try {
-            conn.connected(asSystem { UserServices.load(app, uid, component, args) })
+            // Create-or-reuse, register the connection for lifecycle, and hand the binder back on conn.
+            asSystem { UserServices.add(app, uid, conn, args) }
         } catch (e: Throwable) {
-            Log.e(TAG, "addUserService($component) failed", e)
+            Log.e(TAG, "addUserService failed", e)
             // Send the whole trace (cause chain + frames) across the binder, so the client's dialog is decisive.
             throw IllegalStateException(Log.getStackTraceString(e))
         }
@@ -126,11 +125,6 @@ object CompanionBroker : IJBCompanion.Stub() {
     }
 
     override fun removeUserService(conn: ICompanionServiceConnection, args: Bundle) {
-        UserServices.remove(Binder.getCallingUid(), componentOf(args))
-        runCatching { conn.died() }
+        asSystem { UserServices.remove(Binder.getCallingUid(), conn, args) }
     }
-
-    private fun componentOf(args: Bundle): ComponentName =
-        args.getParcelable(UserServices.ARG_COMPONENT, ComponentName::class.java)
-            ?: throw IllegalArgumentException("args is missing ${UserServices.ARG_COMPONENT}")
 }
