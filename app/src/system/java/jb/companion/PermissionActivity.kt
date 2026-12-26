@@ -24,7 +24,8 @@ class PermissionActivity : Activity() {
             AlertDialog.Builder(this)
                 .setTitle("Allow system access?")
                 .setMessage("$label wants to run its own code as the system user through JBCompanion. " +
-                    "Only allow apps you trust. You can revoke this in JBCompanion.")
+                    "Its code runs inside a core system process, so a serious bug or crash in it can restart your device. " +
+                    "Only allow apps you fully trust. You can revoke this any time in JBCompanion.")
                 .setPositiveButton("Allow") { _, _ -> decide(pkg, true) }
                 .setNegativeButton("Deny") { _, _ -> decide(pkg, false) }
                 .setOnCancelListener { decide(pkg, false) }
