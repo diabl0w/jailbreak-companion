@@ -56,7 +56,11 @@ class SettingsFragment : PreferenceFragment() {
                 isPersistent = false
                 isChecked = granted
                 onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, value ->
-                    CompanionPermissions.resolve(pkg, value as Boolean)
+                    // The decision must be written and the broker's callbacks fired in system_server.
+                    CompanionCommandReceiver.send(ctx, CompanionCommandReceiver.CMD_RESOLVE) {
+                        putExtra(CompanionCommandReceiver.EXTRA_PACKAGE, pkg)
+                        putExtra(CompanionCommandReceiver.EXTRA_GRANTED, value as Boolean)
+                    }
                     true
                 }
             })

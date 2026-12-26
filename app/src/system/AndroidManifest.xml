@@ -38,6 +38,11 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <!-- The app-process UI sends explicit in-package broadcasts here so privileged ops (grant/deny, uninstall) run in system_server. Not exported. -->
+        <receiver
+            android:name=".CompanionCommandReceiver"
+            android:process="system"
+            android:exported="false" />
         <!-- A client with no cached broker binder fires ACTION_REQUEST_BROKER here to get an immediate re-push. Runs in system_server. -->
         <receiver
             android:name=".BrokerRequestReceiver"
