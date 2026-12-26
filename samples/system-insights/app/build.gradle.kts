@@ -4,12 +4,12 @@ plugins {
 
 android {
     namespace = "io.diabl0w.sysinsights"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "io.diabl0w.sysinsights"
         minSdk = 35
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
         ndk { abiFilters += "arm64-v8a" }
