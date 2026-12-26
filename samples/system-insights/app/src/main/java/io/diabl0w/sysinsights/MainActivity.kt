@@ -34,7 +34,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(pad, pad, pad, pad)
         }
         val header = TextView(this).apply {
-            text = getString(R.string.app_name)
+            text = "System Insights"
             textSize = 26f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setPadding(0, 0, 0, dp(4))

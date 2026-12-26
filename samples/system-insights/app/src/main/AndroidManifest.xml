@@ -29,7 +29,7 @@
         -->
         <provider
             android:name=".JbcClientProvider"
-            android:authority="${applicationId}.jbcompanion"
+            android:authorities="${applicationId}.jbcompanion"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"
             tools:ignore="ExportedContentProvider" />
