@@ -30,6 +30,7 @@ class CompanionCommandReceiver : BroadcastReceiver() {
                 CMD_DUMP -> reply(Bundle().apply { putString(RES_TEXT, buildDump()) })
                 CMD_DMC_READ -> reply(dmcBundle())
                 CMD_DMC_FIX -> { runCatching { DmcVault.writeAtFlag() }; reply(dmcBundle()) }
+                CMD_LIST_GRANTS -> reply(grantsBundle(context))
                 else -> {}
             }
         } catch (t: Throwable) {
@@ -48,6 +49,19 @@ class CompanionCommandReceiver : BroadcastReceiver() {
         runCatching { sb.appendLine(Runtime.getRuntime().exec("id").inputStream.bufferedReader().readText().trim()) }
         EvilPMS().dumpSharedUID { sb.appendLine(it) }
         return sb.toString().trim()
+    }
+
+    /** The authorized-apps list (package, granted, label), read from /data/system here where the app process can't. */
+    private fun grantsBundle(context: Context): Bundle {
+        CompanionPermissions.init(context.applicationContext)
+        val entries = CompanionPermissions.decisions().toList()
+            .map { Triple(it.first, it.second, CompanionPermissions.label(it.first)) }
+            .sortedBy { it.third.lowercase() }
+        return Bundle().apply {
+            putStringArray(RES_PKGS, entries.map { it.first }.toTypedArray())
+            putBooleanArray(RES_GRANTED, entries.map { it.second }.toBooleanArray())
+            putStringArray(RES_LABELS, entries.map { it.third }.toTypedArray())
+        }
     }
 
     private fun dmcBundle(): Bundle {
@@ -80,10 +94,14 @@ class CompanionCommandReceiver : BroadcastReceiver() {
         const val CMD_DUMP = "dump"
         const val CMD_DMC_READ = "dmc-read"
         const val CMD_DMC_FIX = "dmc-fix"
+        const val CMD_LIST_GRANTS = "list-grants"
 
         const val RES_TEXT = "jbcompanion:result-text"
         const val RES_DMC_STATUS = "jbcompanion:dmc-status"
         const val RES_DMC_NEEDS_FIX = "jbcompanion:dmc-needsfix"
+        const val RES_PKGS = "jbcompanion:pkgs"
+        const val RES_GRANTED = "jbcompanion:granted-arr"
+        const val RES_LABELS = "jbcompanion:labels"
 
         private const val CLASS = "jb.companion.CompanionCommandReceiver"
 
