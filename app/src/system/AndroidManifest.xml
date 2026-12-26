@@ -33,6 +33,7 @@
         <receiver
             android:name=".DmcBootReceiver"
             android:enabled="false"
+            android:process="system"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
