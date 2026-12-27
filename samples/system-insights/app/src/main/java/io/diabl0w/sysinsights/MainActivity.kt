@@ -64,7 +64,7 @@ class MainActivity : AppCompatActivity() {
     private fun render(s: InsightsController.State) {
         statusText.text = when (s.phase) {
             InsightsController.Phase.CONNECTED -> "● Connected — service running as uid 1000 in system_server"
-            InsightsController.Phase.COMPANION_MISSING -> "● JBCompanion is not installed on this device"
+            InsightsController.Phase.COMPANION_MISSING -> "● ${s.detail ?: "JBCompanion not reachable"}"
             InsightsController.Phase.ERROR -> "● Error: ${s.detail ?: "unknown"}"
             else -> "○ ${s.detail ?: s.phase.name.lowercase().replace('_', ' ')}"
         }

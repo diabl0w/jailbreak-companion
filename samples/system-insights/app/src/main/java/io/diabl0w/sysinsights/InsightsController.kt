@@ -35,7 +35,7 @@ class InsightsController(private val app: Context) {
     val state: LiveData<State> get() = _state
 
     @Volatile private var service: ISystemInsights? = null
-    @Volatile private var requested = false
+    @Volatile private var connecting = false
     private val worker = HandlerThread("insights-poller").apply { start() }
     private val handler = Handler(worker.looper)
 
@@ -61,12 +61,35 @@ class InsightsController(private val app: Context) {
         }
     }
 
-    /** Entry point. Idempotent; safe to call from onResume. */
+    /**
+     * Entry point. Idempotent; safe to call from onResume.
+     *
+     * Mirrors Titty's proven flow: we do NOT gate on whether the companion package is "installed" (a client-side
+     * PackageManager lookup of a shared-uid system package is unreliable, and the push model doesn't need it — the
+     * companion pushes its binder to us). We just wait for / request the pushed binder and drive the handshake off it.
+     * The installed-check is used only to word the message if the binder never arrives.
+     */
     fun start() {
         if (service?.asBinder()?.isBinderAlive == true) { handler.post(pollTask); return }
-        if (!companionInstalled()) { post(Phase.COMPANION_MISSING); return }
-        post(Phase.WAITING_BROKER, "waiting for companion to push its binder…")
-        Jbc.get(app) { api -> onBroker(api) }
+        if (connecting) return
+        connecting = true
+        post(Phase.WAITING_BROKER, "contacting JBCompanion…")
+        handler.removeCallbacks(onTimeout)
+        handler.postDelayed(onTimeout, HANDSHAKE_TIMEOUT_MS)
+        Jbc.get(app) { api -> handler.removeCallbacks(onTimeout); onBroker(api) }   // fires REQUEST_BROKER, waits for push
+    }
+
+    /** Fires if no broker binder arrives in time. Word the message by whether the companion looks installed. */
+    private val onTimeout = Runnable {
+        if (service == null) {
+            post(
+                Phase.COMPANION_MISSING,
+                if (companionInstalled())
+                    "JBCompanion is installed but didn't answer. Open it once, then come back and it'll connect."
+                else
+                    "Couldn't reach JBCompanion. Make sure it's installed and has been opened at least once."
+            )
+        }
     }
 
     private fun onBroker(api: IJBCompanion) = handler.post {
@@ -140,6 +163,9 @@ class InsightsController(private val app: Context) {
     }.getOrDefault(false)
 
     private fun post(phase: Phase, detail: String? = null) {
+        // Terminal phases free the connect guard so a later onResume can retry.
+        if (phase == Phase.CONNECTED || phase == Phase.ERROR ||
+            phase == Phase.COMPANION_MISSING || phase == Phase.NEED_PERMISSION) connecting = false
         val cur = _state.value ?: State(phase)
         _state.postValue(cur.copy(phase = phase, detail = detail))
     }
@@ -148,6 +174,7 @@ class InsightsController(private val app: Context) {
         private const val TAG = "SystemInsights"
         private const val REQ_CODE = 1001
         private const val POLL_MS = 2000L
+        private const val HANDSHAKE_TIMEOUT_MS = 8000L
         private const val ARG_COMPONENT = "jbcompanion:component"
         private const val ARG_VERSION = "jbcompanion:version-code"
         private const val ARG_DAEMON = "jbcompanion:daemon"
